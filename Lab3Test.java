@@ -7,6 +7,7 @@ import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,7 @@ import org.openqa.selenium.Alert;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Dimension;
 import org.openqa.selenium.PageLoadStrategy;
+import org.openqa.selenium.TimeoutException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
@@ -135,22 +137,55 @@ class Lab3Test {
                 "Сообщение должно быть зелёным");
     }
 
-    private String logIn(String password) {
-        driver.get(DEMO + "/login");
+    private String logIn(String password, String resultPath) {
+        submitLogin(password);
+        try {
+            return loginMessage(resultPath);
+        } catch (TimeoutException first) {
+            // The demo stores the notice in a one-time session message across the redirect.
+            // Retry once if the sign-in form returned without that notice.
+            if (!"/login".equals(resultPath) || !driver.getCurrentUrl().equals(DEMO + "/login")
+                    || !driver.findElements(By.cssSelector("form#login")).stream().anyMatch(WebElement::isDisplayed)) {
+                throw missingLoginMessage(first);
+            }
+            System.err.println("Демосайт вернул форму без уведомления. Повторяю проверку неверного пароля один раз.");
+            driver.manage().deleteAllCookies();
+            submitLogin(password);
+            try {
+                return loginMessage(resultPath);
+            } catch (TimeoutException second) {
+                second.addSuppressed(first);
+                throw missingLoginMessage(second);
+            }
+        }
+    }
+
+    private void submitLogin(String password) {
+        // The form's initial URL differs from the URL of the redirect after a wrong password.
+        driver.get(DEMO + "/login?run=" + UUID.randomUUID());
         visible(By.id("username")).sendKeys("tomsmith");
         visible(By.id("password")).sendKeys(password);
         visible(By.cssSelector("button[type=submit]")).click();
+    }
+
+    private String loginMessage(String resultPath) {
+        wait.until(ExpectedConditions.urlToBe(DEMO + resultPath));
         return visible(By.id("flash")).getText().replaceFirst("\\s*×\\s*$", "").trim();
+    }
+
+    private TimeoutException missingLoginMessage(TimeoutException cause) {
+        return new TimeoutException("Демосайт не показал уведомление после входа. Текущий URL: "
+                + driver.getCurrentUrl() + ". Заголовок: " + driver.getTitle(), cause);
     }
 
     @Test
     void validLogin() {
-        assertEquals("You logged into a secure area!", logIn("SuperSecretPassword!"));
+        assertEquals("You logged into a secure area!", logIn("SuperSecretPassword!", "/secure"));
     }
 
     @Test
     void invalidLogin() {
-        assertEquals("Your password is invalid!", logIn("incorrect-demo-password"));
+        assertEquals("Your password is invalid!", logIn("incorrect-demo-password", "/login"));
     }
 
     @Test
