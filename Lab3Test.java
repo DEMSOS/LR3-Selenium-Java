@@ -195,9 +195,12 @@ class Lab3Test {
         String group = "251-672";
         driver.manage().window().setSize(new Dimension(900, 1000));
         driver.get("https://mospolytech.ru/");
-        visible(By.cssSelector("button.hamburger")).click();
+        By activePreloader = By.cssSelector("#preloader.is-active");
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(activePreloader));
+        wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector("button.hamburger"))).click();
         visible(By.cssSelector(".main-nav li:has(> a[title='Обучающимся']) > .main-nav__submenu-toggle")).click();
         visible(By.cssSelector("a[title='Расписания']")).click();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(activePreloader));
         By classes = By.xpath("//li[contains(@class,'entry-step')][.//*[normalize-space(.)='Расписание занятий']]"
                 + "//a[normalize-space(.)='Смотрите на сайте']");
         switchToNewTab(visible(classes));
